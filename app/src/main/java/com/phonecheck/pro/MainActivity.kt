@@ -2,6 +2,7 @@ package com.phonecheck.pro
 
 import android.app.Activity
 import android.content.*
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.Sensor
 import android.hardware.SensorEvent
