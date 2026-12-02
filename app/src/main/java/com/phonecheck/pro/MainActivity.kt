@@ -10,6 +10,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.*
+import android.net.Uri
 import android.view.*
 import android.widget.*
 import java.io.File
@@ -86,6 +87,7 @@ class MainActivity : Activity(), SensorEventListener {
             body.addView(line, lp()); sensorViews[sensor.type] = line
         }
         if (sensors.isEmpty()) item(body, "Датчики", "Не обнаружены")
+        button(body, "Что означают датчики и их показатели") { sensorHelp() }
 
         section(body, "Экран и сенсорная панель")
         button(body, "Полноэкранный тест экрана") { screenTest() }
@@ -109,7 +111,13 @@ class MainActivity : Activity(), SensorEventListener {
         featureItem(body, "Отпечаток пальца", pm, PackageManager.FEATURE_FINGERPRINT)
         val su = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su").any { File(it).exists() }
         item(body, "Базовые признаки root", if (su || (Build.TAGS ?: "").contains("test-keys")) "Есть подозрительные признаки — нужна дополнительная проверка" else "Известные признаки не найдены")
-        item(body, "IMEI", "Введите *#06# в приложении телефона и сверьте IMEI с коробкой/документами. Android ограничивает чтение IMEI обычными приложениями.")
+        section(body, "IMEI и идентификация")
+        button(body, "Проверить IMEI (*#06#)") { openDialerCode("*#06#") }
+        item(body, "Как проверить", "Откроется приложение телефона с кодом. Если код не запустился автоматически, нажмите вызов. Сверьте IMEI с коробкой, лотком SIM и документами. Не публикуйте IMEI в интернете.")
+
+        section(body, "Проверка заменённых деталей")
+        button(body, "Открыть инструкцию проверки деталей") { partsGuide() }
+        item(body, "Важно", "Обычное Android-приложение не может достоверно определить, меняли ли экран, аккумулятор или камеры. Это проверяется по сервисной истории, диагностике производителя и осмотру специалиста.")
 
         section(body, "Ручной чек-лист перед покупкой")
         listOf(
@@ -119,7 +127,10 @@ class MainActivity : Activity(), SensorEventListener {
             "USB-разъём передаёт данные и заряжает", "Wi-Fi и Bluetooth подключаются",
             "GPS определяет местоположение", "NFC работает (если предусмотрен моделью)",
             "Отпечаток пальца и разблокировка работают", "Нет аккаунта прежнего владельца и блокировки активации",
-            "IMEI совпадает с коробкой/лотком SIM", "Нет трещин, следов влаги, вскрытия и вздутия корпуса"
+            "IMEI совпадает с коробкой/лотком SIM", "Экран равномерный, без пятен, полос и выгорания",
+            "Яркость и автояркость работают", "Нет люфта, щелей, следов клея и неравномерных зазоров корпуса",
+            "Камеры без пыли внутри и конденсата", "Аккумулятор не вздут, корпус не раскрывается",
+            "Продавец вышел из Google/Apple/Samsung аккаунта", "Нет трещин, следов влаги и повреждений"
         ).forEach { label -> body.addView(CheckBox(this).apply { text = label; textSize = 14f; setPadding(8, 7, 8, 7) }, lp()) }
 
         button(body, "Обновить диагностику") { showHome() }
@@ -144,12 +155,67 @@ class MainActivity : Activity(), SensorEventListener {
 
     private fun makeImmersive(dialog: Dialog) {
         dialog.window?.apply {
-            setLayout(-1, -1)
             setBackgroundDrawableResource(android.R.color.black)
+            addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            setGravity(Gravity.TOP or Gravity.START)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
             decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            decorView.setOnSystemUiVisibilityChangeListener {
+                decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+            }
         }
+    }
+
+    private fun openDialerCode(code: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(code))))
+        } catch (_: Exception) {
+            toast("Не удалось открыть приложение телефона. Введите код вручную.")
+        }
+    }
+
+    private fun sensorHelp() {
+        val help = """КАК ЧИТАТЬ ДАТЧИКИ
+
+• Акселерометр (m/s²): определяет наклон и ускорение. Положите телефон ровно — значения должны быть стабильными; при повороте меняются.
+• Гироскоп (rad/s): измеряет вращение. В покое значения обычно близки к нулю; при повороте меняются.
+• Датчик приближения (cm): у уха/закрытый рукой обычно показывает близкое расстояние, при открытом датчике — дальше. Диапазоны зависят от модели.
+• Датчик освещённости (lux): закройте датчик рукой, затем направьте на лампу — значение должно меняться.
+• Магнитный датчик (µT): измеряет магнитное поле. Рядом с магнитом показания меняются.
+• Барометр (hPa): измеряет давление воздуха; в комнате значение меняется мало.
+• Шагомер/детектор шагов: реагирует на ходьбу, если такой датчик есть.
+• Вектор вращения: помогает определить ориентацию телефона.
+
+Числа — сырые показания, а не оценка «хороший/плохой». Проверьте, меняются ли значения при соответствующем действии. Наличие датчика в списке ещё не доказывает его исправность. Набор датчиков зависит от модели."""
+        android.app.AlertDialog.Builder(this).setTitle("Памятка по датчикам").setMessage(help)
+            .setPositiveButton("Понятно", null).show()
+    }
+
+    private fun partsGuide() {
+        val guide = """КАК ИСКАТЬ СЛЕДЫ ЗАМЕНЫ ДЕТАЛЕЙ
+
+ЭКРАН
+• Сравните цветопередачу, яркость и углы обзора с такой же моделью.
+• Проверьте сенсор по всей площади и однотонные цветовые фоны.
+• Ищите щели по рамке, следы клея, пыль под стеклом, неровную посадку.
+• На некоторых моделях есть история деталей или предупреждение о неизвестной детали — зависит от производителя и версии ОС.
+
+АККУМУЛЯТОР
+• Спросите документ о замене; проверьте нагрев, вздутие и резкие скачки процента.
+• Счётчик циклов и состояние доступны не на всех моделях и не всегда доказывают оригинальность.
+
+КАМЕРЫ И ДРУГИЕ ДЕТАЛИ
+• Ищите пыль/конденсат под стеклом камер, проверяйте фокус, стабилизацию, вспышку и микрофоны.
+• Проверьте винты, зазоры и следы вскрытия у мастера.
+
+ВАЖНО
+Нет универсального кода или приложения, которое надёжно определяет замену всех деталей на любом Android. Самый надёжный способ — официальный сервисный отчёт или осмотр независимым мастером. Не вскрывайте телефон самостоятельно."""
+        android.app.AlertDialog.Builder(this).setTitle("Оригинальность и замена деталей").setMessage(guide)
+            .setPositiveButton("Понятно", null).show()
     }
 
     private fun screenTest() {
